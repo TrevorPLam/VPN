@@ -1,22 +1,28 @@
 openapi: 3.1.0
 info:
-  # Do not change the title, if the title changes, the import paths will be broken
   title: Api
   version: 0.1.0
-  description: API specification
+  description: VPN application API
 servers:
   - url: /api
     description: Base API path
 tags:
   - name: health
     description: Health operations
+  - name: servers
+    description: VPN server operations
+  - name: connection
+    description: VPN connection management
+  - name: stats
+    description: Usage statistics
+  - name: account
+    description: User account
 paths:
   /healthz:
     get:
       operationId: healthCheck
       tags: [health]
       summary: Health check
-      description: Returns server health status
       responses:
         "200":
           description: Healthy
@@ -24,13 +30,333 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/HealthStatus"
+
+  /servers:
+    get:
+      operationId: listServers
+      tags: [servers]
+      summary: List all VPN servers
+      parameters:
+        - name: country
+          in: query
+          schema:
+            type: string
+        - name: search
+          in: query
+          schema:
+            type: string
+      responses:
+        "200":
+          description: List of servers
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Server"
+
+  /servers/countries:
+    get:
+      operationId: listCountries
+      tags: [servers]
+      summary: List countries with server counts
+      responses:
+        "200":
+          description: Countries with server counts
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Country"
+
+  /servers/{serverId}:
+    get:
+      operationId: getServer
+      tags: [servers]
+      summary: Get server details
+      parameters:
+        - name: serverId
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Server details
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Server"
+        "404":
+          description: Not found
+
+  /connection:
+    get:
+      operationId: getConnection
+      tags: [connection]
+      summary: Get current VPN connection status
+      responses:
+        "200":
+          description: Connection status
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Connection"
+
+  /connection/connect:
+    post:
+      operationId: connect
+      tags: [connection]
+      summary: Connect to a VPN server
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ConnectInput"
+      responses:
+        "200":
+          description: Connection established
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Connection"
+        "400":
+          description: Bad request
+
+  /connection/disconnect:
+    post:
+      operationId: disconnect
+      tags: [connection]
+      summary: Disconnect from VPN
+      responses:
+        "200":
+          description: Disconnected
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Connection"
+
+  /stats:
+    get:
+      operationId: getStats
+      tags: [stats]
+      summary: Get aggregated usage statistics
+      responses:
+        "200":
+          description: Usage statistics
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Stats"
+
+  /stats/history:
+    get:
+      operationId: listConnectionHistory
+      tags: [stats]
+      summary: List past connection sessions
+      responses:
+        "200":
+          description: Connection history
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ConnectionSession"
+
+  /account:
+    get:
+      operationId: getAccount
+      tags: [account]
+      summary: Get current user account info
+      responses:
+        "200":
+          description: Account info
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Account"
+    patch:
+      operationId: updateAccount
+      tags: [account]
+      summary: Update account settings
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AccountUpdate"
+      responses:
+        "200":
+          description: Updated account
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Account"
+
 components:
   schemas:
     HealthStatus:
       type: object
+      required: [status]
       properties:
         status:
           type: string
-      required:
-        - status
 
+    Server:
+      type: object
+      required: [id, name, country, city, countryCode, load, ping, protocol, isRecommended, isFavorite]
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        country:
+          type: string
+        city:
+          type: string
+        countryCode:
+          type: string
+        load:
+          type: integer
+          description: Server load percentage 0-100
+        ping:
+          type: integer
+          description: Ping in milliseconds
+        protocol:
+          type: string
+          description: VPN protocol (WireGuard, OpenVPN, IKEv2)
+        isRecommended:
+          type: boolean
+        isFavorite:
+          type: boolean
+
+    Country:
+      type: object
+      required: [code, name, serverCount, flagEmoji]
+      properties:
+        code:
+          type: string
+        name:
+          type: string
+        serverCount:
+          type: integer
+        flagEmoji:
+          type: string
+
+    Connection:
+      type: object
+      required: [status]
+      properties:
+        status:
+          type: string
+          description: connected, disconnected, connecting
+        serverId:
+          type: ["integer", "null"]
+        serverName:
+          type: ["string", "null"]
+        country:
+          type: ["string", "null"]
+        countryCode:
+          type: ["string", "null"]
+        protocol:
+          type: ["string", "null"]
+        ip:
+          type: ["string", "null"]
+        connectedAt:
+          type: ["string", "null"]
+          format: date-time
+        downloadBytes:
+          type: ["integer", "null"]
+        uploadBytes:
+          type: ["integer", "null"]
+
+    ConnectInput:
+      type: object
+      required: [serverId]
+      properties:
+        serverId:
+          type: integer
+        protocol:
+          type: string
+
+    Stats:
+      type: object
+      required: [totalDownloadBytes, totalUploadBytes, totalSessionSeconds, sessionsCount, mostUsedCountry, favoriteProtocol]
+      properties:
+        totalDownloadBytes:
+          type: integer
+        totalUploadBytes:
+          type: integer
+        totalSessionSeconds:
+          type: integer
+        sessionsCount:
+          type: integer
+        mostUsedCountry:
+          type: ["string", "null"]
+        favoriteProtocol:
+          type: ["string", "null"]
+
+    ConnectionSession:
+      type: object
+      required: [id, serverId, serverName, country, countryCode, protocol, connectedAt, disconnectedAt, downloadBytes, uploadBytes, durationSeconds]
+      properties:
+        id:
+          type: integer
+        serverId:
+          type: integer
+        serverName:
+          type: string
+        country:
+          type: string
+        countryCode:
+          type: string
+        protocol:
+          type: string
+        connectedAt:
+          type: string
+          format: date-time
+        disconnectedAt:
+          type: string
+          format: date-time
+        downloadBytes:
+          type: integer
+        uploadBytes:
+          type: integer
+        durationSeconds:
+          type: integer
+
+    Account:
+      type: object
+      required: [id, email, name, plan, planExpiresAt, dataLimitBytes, dataUsedBytes, maxDevices, devicesConnected]
+      properties:
+        id:
+          type: integer
+        email:
+          type: string
+        name:
+          type: string
+        plan:
+          type: string
+          description: free, pro, enterprise
+        planExpiresAt:
+          type: ["string", "null"]
+          format: date-time
+        dataLimitBytes:
+          type: ["integer", "null"]
+        dataUsedBytes:
+          type: integer
+        maxDevices:
+          type: integer
+        devicesConnected:
+          type: integer
+
+    AccountUpdate:
+      type: object
+      properties:
+        name:
+          type: string
+        email:
+          type: string
